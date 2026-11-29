@@ -128,8 +128,12 @@ def main():
         if team not in [t["id"] for t in TEAMS]:
             fail(f"team {team} is no longer available for this Apple ID", team_missing=True)
         key, cert, new = team_cert(team)
-        Path(arg("--out")).write_text(key.read_text() + cert.read_text())
-        emit({"ok": True, "new": new, "serial": "01"})
+        if arg("--out"):
+            Path(arg("--out")).write_text(key.read_text() + cert.read_text())
+        if arg("--p12"):
+            subprocess.run(["openssl", "pkcs12", "-export", "-inkey", str(key), "-in", str(cert),
+                            "-out", arg("--p12"), "-passout", "pass:"], check=True, capture_output=True)
+        emit({"ok": True, "new": new, "serial": "01", "name": f"Apple Development: Jane Doe ({team})"})
     elif cmd == "provision":
         need_account()
         team, bundle_id = arg("--team"), arg("--bundle-id")

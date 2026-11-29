@@ -45,6 +45,7 @@ var formNames = assets.FormNames{
 	FormProfileId:       "profile_id",
 	FormBuilderId:       "builder_id",
 	FormAppDebug:        "app_debug",
+	FormWildcard:        "wildcard",
 	FormAllDevices:      "all_devices",
 	FormMac:             "mac",
 	FormFileShare:       "file_share",
@@ -762,6 +763,9 @@ func uploadUnsignedApp(c echo.Context) error {
 	}
 	if c.FormValue(formNames.FormAppDebug) != "" {
 		signArgs += " -d"
+	}
+	if c.FormValue(formNames.FormWildcard) != "" {
+		signArgs += " -w"
 	}
 	if c.FormValue(formNames.FormFileShare) != "" {
 		signArgs += " -s"

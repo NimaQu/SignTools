@@ -54,6 +54,7 @@ type FormNames struct {
 	FormProfileId       string
 	FormBuilderId       string
 	FormAppDebug        string
+	FormWildcard        string
 	FormAllDevices      string
 	FormMac             string
 	FormFileShare       string

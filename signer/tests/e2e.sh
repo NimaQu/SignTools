@@ -93,7 +93,7 @@ grep -q ">done<" <<<"$logs" || fail "log page does not show the job as done"
 
 # the card shows the display name with the IPA's version and size, the manifest the version
 index=$(curl -fsS $B/)
-grep -q '>Demo Signed</h5>' <<<"$index" && grep -q 'mb-1" style="word-break: break-all">Demo (Demo Signed).ipa</div>' <<<"$index" || fail "app title/file name not shown"
+grep -q '>Demo Signed</h5>' <<<"$index" && grep -q 'app-file small mb-1">Demo (Demo Signed).ipa</div>' <<<"$index" || fail "app title/file name not shown"
 grep -q '1.0 (1) · [0-9.]* [KM]\?i\?B · iOS 14.0' <<<"$index" || fail "IPA version/size not shown"
 [[ -s data/apps/$app/ipa_info.json ]] || fail "IPA info not cached"
 manifest=$(curl -fsS $B/apps/$app/manifest)
@@ -173,7 +173,8 @@ if [[ "$MODE" == appleid ]]; then
   curl -fsS -o signed2.ipa "$B/apps/$app2/signed"
   EXPECT_DEBUG=1 EXPECT_SIGNER="$EXPECT_SIGNER" python3 "$ROOT/tests/verify-ipa.py" signed2.ipa "$TEAM" nomemory >verify2.log \
     || { cat verify2.log; fail "wildcard-signed app does not verify"; }
-  curl -fsS $B/local-builder | grep -q "requests capabilities a wildcard profile cannot grant" || fail "no wildcard capability warning"
+  logs=$(curl -fsS $B/local-builder)  # not piped into grep -q: curl would die of SIGPIPE under pipefail
+  grep -q "requests capabilities a wildcard profile cannot grant" <<<"$logs" || fail "no wildcard capability warning"
   echo "wildcard profile: original id kept, no App IDs registered, get-task-allow signed in"
 fi
 

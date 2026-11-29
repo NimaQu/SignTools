@@ -34,7 +34,7 @@
           {{ else }}<span class="text-success">done</span>{{ end }}
           {{ if not .Running }}· {{ .Duration }}{{ end }}
         </summary>
-        <pre class="bg-light p-3 mt-2 small" style="white-space: pre-wrap">{{ .Output }}</pre>
+        <pre class="bg-light p-3 mt-2 small" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ .Output }}</pre>
       </details>
       {{- end }}
     </div>

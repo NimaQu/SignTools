@@ -71,7 +71,7 @@
 
       {{- range .Accounts }}
       <div class="card mb-3 account{{ if .Relogin }} border-danger{{ end }}" data-email="{{ .Email }}">
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
           <span>
             <strong>{{ .Email }}</strong>{{ if .FirstName }} ({{ .FirstName }}){{ end }}
             {{- if .SessionExpired }}
@@ -84,7 +84,7 @@
           </span>
           <form method="post" action="/appleid/logout" class="m-0">
             <input type="hidden" name="email" value="{{ .Email }}" />
-            <button class="btn btn-sm btn-outline-danger" type="submit">Log out</button>
+            <button class="btn btn-sm btn-outline-danger text-nowrap" type="submit">Log out</button>
           </form>
         </div>
         <ul class="list-group list-group-flush">
@@ -105,18 +105,18 @@
           {{- end }}
           {{- $email := .Email }}
           {{- range .Teams }}
-          <li class="list-group-item d-flex justify-content-between align-items-center team" data-team="{{ .Id }}">
-            <span class="d-flex align-items-center gap-2">
-              <span>{{ .Name }} <span class="text-muted">· {{ .Id }} · {{ .Type }}</span></span>
+          <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 team" data-team="{{ .Id }}">
+            <span class="d-flex flex-wrap align-items-center gap-2">
+              <span>{{ .Name }} <span class="text-muted text-nowrap">· {{ .Id }}</span> <span class="text-muted text-nowrap">· {{ .Type }}</span></span>
               <form method="post" action="/appleid/export" class="m-0 export-cert"
                 title="Download this team's Apple Development certificate with its private key (.p12, no password). Creates the certificate if the team has none yet.">
                 <input type="hidden" name="email" value="{{ $email }}" />
                 <input type="hidden" name="team_id" value="{{ .Id }}" />
-                <button class="btn btn-sm btn-outline-secondary" type="submit">Export .p12</button>
+                <button class="btn btn-sm btn-outline-secondary text-nowrap" type="submit">Export .p12</button>
               </form>
             </span>
             {{- if .ProfileId }}
-            <span class="d-flex align-items-center gap-2">
+            <span class="d-flex align-items-center gap-2 ms-auto">
               <span class="badge bg-success">Signing profile added</span>
               <form method="post" action="/profiles/{{ .ProfileId }}/delete" class="m-0"
                 onsubmit="return confirm('Remove this team from the signing profiles? The Apple ID stays logged in.')">
@@ -125,15 +125,15 @@
               </form>
             </span>
             {{- else }}
-            <form method="post" action="/appleid/profiles" class="d-flex align-items-center gap-3 m-0">
+            <form method="post" action="/appleid/profiles" class="d-flex flex-wrap align-items-center gap-3 m-0 ms-auto">
               <input type="hidden" name="email" value="{{ $email }}" />
               <input type="hidden" name="team_id" value="{{ .Id }}" />
               <input type="hidden" name="team_name" value="{{ .Name }}" />
               <div class="form-check m-0" title="When the team has no room for another development certificate, revoke an old one (Impactor asks the same)">
                 <input class="form-check-input" type="checkbox" name="cert_reset" id="reset-{{ .Id }}" />
-                <label class="form-check-label small" for="reset-{{ .Id }}">allow certificate reset</label>
+                <label class="form-check-label small text-nowrap" for="reset-{{ .Id }}">allow certificate reset</label>
               </div>
-              <button class="btn btn-sm btn-primary" type="submit">Use for signing</button>
+              <button class="btn btn-sm btn-primary text-nowrap" type="submit">Use for signing</button>
             </form>
             {{- end }}
           </li>

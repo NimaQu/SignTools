@@ -814,6 +814,16 @@ class SignOpts(NamedTuple):
     encode_ids: bool
     patch_ids: bool
     force_original_id: bool
+    wildcard: bool = False  # Apple ID mode: one wildcard profile for everything, no per-id App IDs
+
+
+# what a wildcard App ID's profile can give an app; everything else needs an explicit App ID
+WILDCARD_ENTITLEMENTS = {
+    "application-identifier",
+    "com.apple.developer.team-identifier",
+    "get-task-allow",
+    "keychain-access-groups",
+}
 
 
 class ComponentData(NamedTuple):
@@ -893,7 +903,9 @@ class Signer:
 
         self.profiles: Dict[str, Path] = {}  # Apple ID mode: bundle id -> downloaded profile
 
-        if opts.portal is not None:
+        if opts.portal is not None and opts.wildcard:
+            self.main_bundle_id = self.__wildcard_main_bundle_id()
+        elif opts.portal is not None:
             self.main_bundle_id = self.__apple_id_main_bundle_id(main_app)
         elif opts.bundle_id is None:
             print("Using original bundle id")
@@ -946,6 +958,8 @@ class Signer:
 
     def __provision(self, component: Path, bundle_id: str) -> Path:
         """Apple ID mode: App ID + capabilities + profile for one bundle id (cached)."""
+        if self.opts.wildcard:
+            return self.__wildcard_profile()
         if bundle_id in self.profiles:
             return self.profiles[bundle_id]
         assert self.opts.portal is not None
@@ -961,6 +975,39 @@ class Signer:
             print("WARNING:", warning)
         self.profiles[bundle_id] = out
         return out
+
+    def __wildcard_profile(self) -> Path:
+        if "*" in self.profiles:
+            return self.profiles["*"]
+        assert self.opts.portal is not None
+        out = self.opts.work_dir / "profile-wildcard.mobileprovision"
+        print("Using the team's wildcard App ID (*) and downloading its provisioning profile...")
+        try:
+            self.opts.portal.provision("*", "ST Wildcard", {}, out)
+        except PortalError as e:
+            if e.session_expired or e.team_missing:
+                raise
+            raise Exception(
+                f"Could not get the wildcard profile: {e}. Sign without \"wildcard profile\" "
+                "(registers an App ID per app instead)."
+            ) from e
+        self.profiles["*"] = out
+        return out
+
+    def __wildcard_main_bundle_id(self) -> str:
+        self.__wildcard_profile()
+        if self.opts.bundle_id:
+            print("Using custom bundle id")
+            return self.opts.bundle_id
+        if self.opts.encode_ids:
+            print("Using encoded original bundle id")
+            encoded = self.gen_id(self.old_main_bundle_id)
+            if not self.opts.force_original_id and encoded != self.old_main_bundle_id:
+                self.mappings[self.old_main_bundle_id] = encoded
+            return encoded
+        # a wildcard profile covers any id, nothing gets registered
+        print("Using original bundle id (wildcard profile)")
+        return self.old_main_bundle_id
 
     def __apple_id_main_bundle_id(self, main_app: Path) -> str:
         team = self.opts.team_id
@@ -1037,6 +1084,18 @@ class Signer:
             assert self.opts.prov_file is not None
             prov_file = self.opts.prov_file
         entitlements = dump_prov_entitlements(prov_file)
+
+        if self.opts.wildcard:
+            not_granted = sorted(
+                k for k in old_entitlements if k not in WILDCARD_ENTITLEMENTS and k not in MEMORY_ENTITLEMENTS
+            )
+            if not_granted:
+                print(
+                    f"WARNING: {component.name} requests capabilities a wildcard profile cannot grant, they are left out",
+                    "(sign without \"wildcard profile\" if the app needs them):",
+                    ", ".join(not_granted),
+                    sep="\n",
+                )
 
         prov_app_id = entitlements[self.__app_id_key()]
         component_app_id = f"{self.opts.team_id}.{bundle_id}"
@@ -1322,7 +1381,7 @@ def run(work_dir: Path):
     print(f"Certificate: {identity.common_name} (valid until {identity.not_after})")
     if "Distribution" in identity.common_name:
         print("Using distribution certificate")
-        if "-d" in sign_args:
+        if "-d" in flags:
             raise Exception("Debugging cannot be enabled on distribution certificate, use development.")
     elif "Develop" in identity.common_name:
         print("Using development certificate")
@@ -1377,15 +1436,16 @@ def run(work_dir: Path):
                 prov_profile if portal is None else None,
                 portal,
                 work_dir,
-                "" if "-n" in sign_args and portal is None else user_bundle_id,
+                "" if "-n" in flags and portal is None else user_bundle_id,
                 read_file(bundle_name) if bundle_name.exists() else None,
-                "-d" in sign_args,
-                "-a" in sign_args,
-                "-m" in sign_args,
-                "-s" in sign_args,
-                "-e" in sign_args,
-                "-p" in sign_args,
-                "-o" in sign_args,
+                "-d" in flags,
+                "-a" in flags,
+                "-m" in flags,
+                "-s" in flags,
+                "-e" in flags,
+                "-p" in flags,
+                "-o" in flags,
+                "-w" in flags and portal is not None,
             )
         ).sign()
         timer.done("sign")
@@ -1453,6 +1513,8 @@ if __name__ == "__main__":
 
     cert_pass = read_file("cert_pass.txt") if Path("cert_pass.txt").is_file() else ""
     sign_args = read_file("args.txt")
+    # whole words: "-b com.my-app" must not count as "-a"
+    flags = set(sign_args.split())
     job_id = read_file("id.txt")
     user_bundle_id: Optional[str] = read_file("user_bundle_id.txt")
     if user_bundle_id.strip() == "":

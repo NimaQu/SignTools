@@ -81,6 +81,7 @@ func registerAppleIdRoutes(e *echo.Echo, basicAuth func(echo.HandlerFunc) echo.H
 	e.POST("/appleid/login/:id", appleIdSubmitTwoFactor, basicAuth)
 	e.POST("/appleid/profiles", appleIdAddProfile, basicAuth)
 	e.POST("/appleid/logout", appleIdLogout, basicAuth)
+	e.POST("/appleid/export", appleIdExportCert, basicAuth)
 }
 
 type appleIdTeam struct {
@@ -370,4 +371,30 @@ func appDetails(info *ipainfo.Info) string {
 		parts = append(parts, "iOS "+info.MinOS+"+")
 	}
 	return strings.Join(parts, " · ")
+}
+
+// appleIdExportCert downloads the team's development certificate with its private key, as a .p12
+// without a password.
+func appleIdExportCert(c echo.Context) error {
+	email := c.FormValue("email")
+	teamId := c.FormValue("team_id")
+	if email == "" || teamId == "" {
+		return renderAppleId(c, appleIdPage{Error: "missing email or team"})
+	}
+	dir, err := os.MkdirTemp("", "cert-export-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	p12 := filepath.Join(dir, "cert.p12")
+	name, err := portalClient.ExportCertificate(email, teamId, p12)
+	if err != nil {
+		return renderAppleId(c, appleIdPage{Error: "Exporting the certificate failed: " + err.Error()})
+	}
+	fileName := teamId + ".p12"
+	if name != "" {
+		fileName = strings.NewReplacer("/", "_", ":", "", "\\", "_").Replace(name) + ".p12"
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.Attachment(p12, fileName)
 }

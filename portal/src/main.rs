@@ -99,8 +99,12 @@ enum Command {
         email: String,
         #[arg(long)]
         team: String,
+        /// PEM file with the private key and the certificate (for signing)
         #[arg(long)]
-        out: PathBuf,
+        out: Option<PathBuf>,
+        /// PKCS#12 file without a password (for exporting)
+        #[arg(long)]
+        p12: Option<PathBuf>,
         #[arg(long)]
         allow_reset: bool,
     },
@@ -220,7 +224,24 @@ async fn login(data: &Path) -> Result<Value> {
     Ok(json!({"event": "done", "ok": true, "email": email, "teams": teams_json(&session).await?}))
 }
 
-async fn cert(data: &Path, email: &str, team: &String, out: &Path, allow_reset: bool) -> Result<Value> {
+fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    std::fs::write(path, bytes)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    Ok(())
+}
+
+async fn cert(
+    data: &Path,
+    email: &str,
+    team: &String,
+    out: Option<&Path>,
+    p12: Option<&Path>,
+    allow_reset: bool,
+) -> Result<Value> {
     let session = session(data, email).await?;
     ensure_team(&session, team).await?;
     let mut reset_requested = false;
@@ -248,16 +269,22 @@ async fn cert(data: &Path, email: &str, team: &String, out: &Path, allow_reset: 
         }
     })?;
     let cert = identity.cert.as_ref().ok_or_else(|| anyhow!("no certificate returned"))?;
-    let cert_pem = cert.encode_pem();
-    // plume_core keeps the private key at <data>/keys/<team>/key.pem
-    let key_pem = std::fs::read_to_string(data.join("keys").join(team).join("key.pem")).context("read private key")?;
-    std::fs::write(out, format!("{}\n{}", key_pem.trim_end(), cert_pem))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(out, std::fs::Permissions::from_mode(0o600))?;
+    if let Some(out) = out {
+        let cert_pem = cert.encode_pem();
+        // plume_core keeps the private key at <data>/keys/<team>/key.pem
+        let key_pem =
+            std::fs::read_to_string(data.join("keys").join(team).join("key.pem")).context("read private key")?;
+        write_private(out, format!("{}\n{}", key_pem.trim_end(), cert_pem).as_bytes())?;
     }
-    Ok(json!({"ok": true, "new": identity.new, "serial": identity.serial_number}))
+    if let Some(p12) = p12 {
+        // created with is_export = true: no password
+        let bytes = identity.p12_data.as_ref().ok_or_else(|| anyhow!("could not create the PKCS#12 file"))?;
+        write_private(p12, bytes)?;
+    }
+    let name = cert
+        .subject_common_name()
+        .unwrap_or_default();
+    Ok(json!({"ok": true, "new": identity.new, "serial": identity.serial_number, "name": name}))
 }
 
 async fn provision(
@@ -312,7 +339,9 @@ async fn run(cli: Cli) -> Result<Value> {
             let session = session(data, &email).await?;
             Ok(json!({"ok": true, "teams": teams_json(&session).await?}))
         }
-        Command::Cert { email, team, out, allow_reset } => cert(data, &email, &team, &out, allow_reset).await,
+        Command::Cert { email, team, out, p12, allow_reset } => {
+            cert(data, &email, &team, out.as_deref(), p12.as_deref(), allow_reset).await
+        }
         Command::Provision { email, team, bundle_id, name, entitlements, out } => {
             provision(data, &email, &team, &bundle_id, &name, entitlements.as_deref(), &out).await
         }

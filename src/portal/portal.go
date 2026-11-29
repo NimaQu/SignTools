@@ -47,6 +47,19 @@ type Event struct {
 	// Apple rejected the saved session (or there is none): log in again
 	SessionExpired bool `json:"session_expired"`
 	TeamMissing    bool `json:"team_missing"`
+	// cert: the certificate's common name
+	Name string `json:"name"`
+}
+
+// ExportCertificate writes the team's development certificate and its private key to p12Path as a
+// PKCS#12 file without a password (creating the certificate when the team has none yet). Returns the
+// certificate's name.
+func (c *Client) ExportCertificate(email, teamId, p12Path string) (string, error) {
+	ev, err := c.Run("cert", "--email", email, "--team", teamId, "--p12", p12Path)
+	if err != nil {
+		return "", err
+	}
+	return ev.Name, nil
 }
 
 type Client struct {

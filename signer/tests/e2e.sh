@@ -114,7 +114,7 @@ if [[ "$MODE" == appleid ]]; then
 fi
 
 curl -fsS -o signed.ipa "$B/apps/$app/signed"
-EXPECT_SIGNER="$EXPECT_SIGNER" python3 "$ROOT/tests/verify-ipa.py" signed.ipa "$TEAM" memory
+EXPECT_DEBUG=0 EXPECT_SIGNER="$EXPECT_SIGNER" python3 "$ROOT/tests/verify-ipa.py" signed.ipa "$TEAM" memory
 
 if [[ "$MODE" == appleid ]]; then
   # the saved session expires: the Apple ID page says so, signing fails with a hint, logging in fixes it
@@ -144,6 +144,37 @@ if [[ "$MODE" == appleid ]]; then
   ! grep -q 'fail-hint' <(curl -fsS $B/) || fail "fail hint still shown after re-sign"
   [[ ! -e "data/apps/$app/fail_reason" ]] || fail "fail reason not cleared"
   echo "re-login kept the signing profile; re-sign works again"
+
+  # export the team's certificate as a .p12 without a password
+  hdr=$(curl -fsS -D - -o cert.p12 -X POST $B/appleid/export -d email=jane@example.com -d team_id=$TEAM)
+  grep -qi "content-disposition: attachment; filename=.*Apple Development Jane Doe ($TEAM).p12" <<<"$hdr" \
+    || { echo "$hdr"; fail "export: bad download name"; }
+  openssl pkcs12 -in cert.p12 -passin pass: -nodes 2>/dev/null | grep -q "PRIVATE KEY" || fail "export: no key / needs a password"
+  openssl pkcs12 -in cert.p12 -passin pass: -nokeys 2>/dev/null | openssl x509 -noout -subject | grep -q "OU *= *$TEAM" \
+    || fail "export: wrong certificate"
+  ls /tmp | grep -q '^cert-export-' && fail "export: temp dir left behind"
+  echo "certificate exported as a password-less .p12"
+
+  # wildcard profile + debugging: no App IDs registered, original (taken) bundle id kept
+  calls_before=$(wc -l < data/portal/calls.log)
+  curl -fsS -o /dev/null -X POST $B/apps -F file_local=Demo.ipa -F profile_id="$profile" -F builder_id=Local \
+    -F id=id_original -F wildcard=on -F app_debug=on
+  app2=""
+  for _ in $(seq 1 150); do
+    app2=$(ls data/apps | grep -v "^$app\$" | head -1 || true)
+    [[ -n "$app2" && -s "data/apps/$app2/signed" ]] && break
+    sleep 1
+  done
+  [[ -n "$app2" && -s "data/apps/$app2/signed" ]] || { curl -fsS $B/local-builder | tail -40; fail "wildcard signing did not finish"; }
+  new_calls=$(tail -n +"$((calls_before + 1))" data/portal/calls.log)
+  grep -q -- "--bundle-id \* " <<<"$new_calls" || fail "wildcard App ID not used"
+  ! grep -q -- "--bundle-id com.example" <<<"$new_calls" || fail "App IDs registered in wildcard mode"
+  [[ $(cat "data/apps/$app2/bundle_id") == com.example.demo ]] || fail "wildcard: bundle id $(cat "data/apps/$app2/bundle_id")"
+  curl -fsS -o signed2.ipa "$B/apps/$app2/signed"
+  EXPECT_DEBUG=1 EXPECT_SIGNER="$EXPECT_SIGNER" python3 "$ROOT/tests/verify-ipa.py" signed2.ipa "$TEAM" nomemory >verify2.log \
+    || { cat verify2.log; fail "wildcard-signed app does not verify"; }
+  curl -fsS $B/local-builder | grep -q "requests capabilities a wildcard profile cannot grant" || fail "no wildcard capability warning"
+  echo "wildcard profile: original id kept, no App IDs registered, get-task-allow signed in"
 fi
 
 # delete the signing profile through the web UI

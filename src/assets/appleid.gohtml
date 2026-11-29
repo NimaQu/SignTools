@@ -106,7 +106,15 @@
           {{- $email := .Email }}
           {{- range .Teams }}
           <li class="list-group-item d-flex justify-content-between align-items-center team" data-team="{{ .Id }}">
-            <span>{{ .Name }} <span class="text-muted">· {{ .Id }} · {{ .Type }}</span></span>
+            <span class="d-flex align-items-center gap-2">
+              <span>{{ .Name }} <span class="text-muted">· {{ .Id }} · {{ .Type }}</span></span>
+              <form method="post" action="/appleid/export" class="m-0 export-cert"
+                title="Download this team's Apple Development certificate with its private key (.p12, no password). Creates the certificate if the team has none yet.">
+                <input type="hidden" name="email" value="{{ $email }}" />
+                <input type="hidden" name="team_id" value="{{ .Id }}" />
+                <button class="btn btn-sm btn-outline-secondary" type="submit">Export .p12</button>
+              </form>
+            </span>
             {{- if .ProfileId }}
             <span class="d-flex align-items-center gap-2">
               <span class="badge bg-success">Signing profile added</span>

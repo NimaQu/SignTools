@@ -239,6 +239,22 @@
                       placeholder="My Custom App"
                     />
                   </div>
+                  <div class="mb-2" id="wildcardOption" hidden>
+                    <label class="form-label">Apple ID profile</label>
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="formWildcard" name="{{.FormWildcard}}" />
+                      <label style="display: inline" class="form-check-label" for="formWildcard">
+                        Use the wildcard profile
+                      </label>
+                      <a
+                        style="color: blue"
+                        data-bs-toggle="tooltip"
+                        data-bs-placement="right"
+                        title="For apps that need no capabilities: signs with the team's wildcard App ID (*) instead of registering an App ID per app, and keeps the original bundle id. App groups, iCloud, push, increased memory limit etc. are left out."
+                        >?</a
+                      >
+                    </div>
+                  </div>
                   <div class="mb-2">
                     <label class="form-label">ID options</label>
                     <div class="form-check">
@@ -302,7 +318,7 @@
                     <div class="form-check">
                       <input class="form-check-input" type="checkbox" id="formAppDebug" name="{{.FormAppDebug}}" />
                       <label style="display: inline" class="form-check-label" for="formAppDebug">
-                        Enable app debugging
+                        Enable app debugging (get-task-allow)
                       </label>
                       <a
                         style="color: blue"
@@ -664,8 +680,16 @@
         setFileMode(formFileUseLocal.checked ? "local" : "upload");
       });
     }
+    const wildcardOption = document.getElementById("wildcardOption");
+    const formWildcard = document.getElementById("formWildcard");
     formProfile.addEventListener("change", function () {
       const selectedOption = formProfile.options[formProfile.selectedIndex];
+      const isAppleId = !!selectedOption && selectedOption.getAttribute("appleid") === "true";
+      wildcardOption.hidden = !isAppleId;
+      formWildcard.disabled = !isAppleId;
+      if (!selectedOption) {
+        return;
+      }
       if (selectedOption.getAttribute("account") === "true") {
         if (formIdProv.checked) {
           formIdOriginal.checked = true;
@@ -687,6 +711,7 @@
         formIdEncode.disabled = true;
       }
     });
+    formProfile.dispatchEvent(new Event("change"));
     document.querySelectorAll('input[name="{{.FormId}}"]').forEach(function (a) {
       a.addEventListener("change", function () {
         if (formIdCustom.checked) {

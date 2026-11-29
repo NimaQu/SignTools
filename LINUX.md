@@ -50,6 +50,18 @@ App ID 在整个苹果生态里是唯一的。选「保留原 ID」时，会先�
 
 签名时会读取 App 原签名里请求的 entitlements（nxnative 打出来的 IPA 会请求 `com.apple.developer.kernel.increased-memory-limit`），在 App ID 上开启对应的能力，然后才下载描述文件。最终签进去的 entitlements 以描述文件为准。如果某项没能开启，日志里会有醒目警告；设置环境变量 `SIGN_REQUIRE_MEMORY_ENTITLEMENTS=1` 后会直接拒绝签名。
 
+### 通配符描述文件（不需要特殊能力的 App）
+
+上传时选 Apple ID 签名配置后，可以勾选「Use the wildcard profile」。这样所有 App 和扩展都共用 team 的通配符 App ID（`*`）对应的描述文件：不会为每个 App 注册 App ID，并且始终保留原 Bundle ID，即使原 ID 已经被别人注册了也没关系。代价是 App Group、iCloud、推送、Increased Memory Limit 这些能力都没有，App 如果请求了这些能力，日志里会列出被丢掉的项。nxnative 游戏需要 Increased Memory Limit，不要勾选这个。
+
+### 调试（get-task-allow）
+
+高级选项里的「Enable app debugging (get-task-allow)」会把 `get-task-allow` 签进去。开发证书的描述文件（包括通配符描述文件）都允许这个权限；Distribution 证书不行。
+
+### 导出证书
+
+Apple ID 页面每个 team 后面都有「Export .p12」按钮，可以下载这个 team 的 Apple Development 证书和私钥，导出的 .p12 没有密码。如果 team 还没有证书，会先创建一张。服务器上只保存私钥（`data/portal/keys/<TeamID>/key.pem`），证书每次从 Apple 获取。不要在开发者后台撤销这张证书，否则下次签名会自动换一张新的，导出过的 .p12 就失效了。
+
 ## 证书 + 描述文件模式
 
 原来的用法照样支持：在 `data/profiles/<名字>/` 里放 `cert.p12`、`cert_pass.txt`、`prov.mobileprovision`、`name.txt`。

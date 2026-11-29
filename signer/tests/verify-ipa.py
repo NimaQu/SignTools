@@ -60,6 +60,9 @@ with tempfile.TemporaryDirectory() as d:
                 want = sys.argv[3] == "memory"
                 k = "com.apple.developer.kernel.increased-memory-limit"
                 check(bool(ents.get(k)) == want, f"{k} {'present' if want else 'absent'} in signature")
+            if os.environ.get("EXPECT_DEBUG") is not None:
+                want = os.environ["EXPECT_DEBUG"] == "1"
+                check(bool(ents.get("get-task-allow")) == want, f"get-task-allow {'present' if want else 'absent'}")
             check(b"ZZZZZ99999" not in exe.read_bytes(), "old team id byte-patched out of binary")
         else:
             check(ents == {}, "framework has no entitlements")

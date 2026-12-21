@@ -177,6 +177,26 @@ impl AnisetteData {
     }
 }
 
+/// Since 2026-11-20 Apple's GSA edge answers HTTP 503 to an X-Mme-Client-Info whose OS is "macOS"
+/// (what anisette servers on current macOS report, e.g. `<Mac15,7> <macOS;27.0;26A5378j> <...>`);
+/// the same value with "Mac OS X" is accepted.
+fn normalize_client_info(client_info: &str) -> String {
+    client_info.replacen("<macOS;", "<Mac OS X;", 1)
+}
+
+#[cfg(test)]
+mod client_info_tests {
+    #[test]
+    fn mac_os_x() {
+        assert_eq!(
+            super::normalize_client_info("<Mac15,7> <macOS;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"),
+            "<Mac15,7> <Mac OS X;27.0;26A5378j> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+        );
+        let old = "<MacBookPro13,3> <Mac OS X;10.12.6;16G29> <com.apple.AuthKit/1 (com.apple.akd/1.0)>";
+        assert_eq!(super::normalize_client_info(old), old);
+    }
+}
+
 fn make_reqwest() -> Result<Client, AnisetteError> {
     Ok(ClientBuilder::new()
         .http1_title_case_headers()
@@ -188,12 +208,13 @@ impl AnisetteClient {
     pub async fn new(url: String) -> Result<AnisetteClient, AnisetteError> {
         let path = format!("{}/v3/client_info", url);
         let http_client = make_reqwest()?;
-        let client_info = http_client
+        let mut client_info = http_client
             .get(path)
             .send()
             .await?
             .json::<AnisetteClientInfo>()
             .await?;
+        client_info.client_info = normalize_client_info(&client_info.client_info);
         Ok(AnisetteClient { client_info, url })
     }
 

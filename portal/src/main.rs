@@ -196,6 +196,8 @@ struct TwoFactorReply {
     sms: Option<u32>,
 }
 
+const GSA_ATTEMPTS: u32 = 5;
+
 async fn login(data: &Path) -> Result<Value> {
     let creds: Credentials = read_json_line()?;
     let (email, password) = (creds.email.trim().to_string(), creds.password);
@@ -216,7 +218,20 @@ async fn login(data: &Path) -> Result<Value> {
     };
     let credentials = || -> std::result::Result<(String, String), String> { Ok((email.clone(), password.clone())) };
 
-    let account = Account::login(credentials, tfa, anisette(data)).await?;
+    // Apple's GSA edge answers a share of requests with an HTML 503 at random (~10-20% in Dec 2026),
+    // and a login with 2FA makes about seven of them. Start over on such an error: a code that was
+    // already accepted is not asked for again.
+    let mut attempt = 1;
+    let account = loop {
+        match Account::login(&credentials, &tfa, anisette(data)).await {
+            Err(plume_core::Error::GeneralHttpError { status, url }) if status >= 500 && attempt < GSA_ATTEMPTS => {
+                eprintln!("login attempt {attempt}: HTTP {status} from {url}, retrying");
+                tokio::time::sleep(std::time::Duration::from_secs(2 * attempt as u64)).await;
+                attempt += 1;
+            }
+            result => break result?,
+        }
+    };
     let mut store = store(data).await?;
     store.accounts_add_from_session(email.clone(), account).await?;
 
